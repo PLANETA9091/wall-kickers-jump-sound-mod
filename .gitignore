@@ -1,0 +1,14 @@
+# build artifacts and downloaded material (never commit these)
+work/
+build/
+decode/
+apk_out/
+*.apk
+*.xapk
+*.keystore
+*.jks
+verify_report.json
+__pycache__/
+*.pyc
+tiktok/
+jump/
