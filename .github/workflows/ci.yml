@@ -8,12 +8,14 @@ on:
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 75
     env:
       TIKTOK_URL: https://vm.tiktok.com/ZN8Qryboc/
       APP_ID: com.kumobius.android.walljumper@4.6
       MOD_PKG: com.kumobius.android.walljumper.mod
       ACTIVITY: com.kumobius.android.KumoAppActivity
+      # runner has no KVM -> force software emulation (TCG)
+      ANDROID_I_WANT_MY_TCG: 'yes'
       APKTOOL: v2.11.1
       APKEDITOR: V1.4.9
       APKEEP: 1.1.0
@@ -99,6 +101,6 @@ jobs:
           api-level: 30
           target: google_apis
           arch: x86_64
-          emulator-boot-timeout: 900
+          emulator-boot-timeout: 1500
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: bash scripts/emulator_smoke.sh work/mod.apk "$MOD_PKG" "$ACTIVITY"
