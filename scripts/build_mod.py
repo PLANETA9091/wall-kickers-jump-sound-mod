@@ -111,13 +111,17 @@ def main():
     man = os.path.join(dec, "AndroidManifest.xml")
     xml = open(man, encoding="utf-8").read()
     assert f'package="{ORIG_PKG}"' in xml, "unexpected manifest package"
+    # provider authorities / custom permissions embedding the original package
+    # would conflict with the installed original game -> rewrite them FIRST
+    # (the bare package attribute has no trailing dot, so it is not touched).
+    xml, n_auth = re.subn(f'"{ORIG_PKG}\\.', f'"{MOD_PKG}.', xml)
+    # then rename the applicationId itself
     xml = xml.replace(f'package="{ORIG_PKG}"', f'package="{MOD_PKG}"')
     open(man, "w", encoding="utf-8").write(xml)
     print("manifest package ->", MOD_PKG)
-
-    # authorities/authorities-like attributes that embed the package name
-    for extra in os.path.join(dec, "res"):
-        pass  # placeholder to keep structure clear
+    print(f"rewritten package-prefixed identifiers (authorities/permissions): {n_auth}")
+    assert n_auth >= 5, f"expected >=5 authorities/permission refs, got {n_auth}"
+    assert f'package="{MOD_PKG}"' in xml and MOD_PKG + ".mod" not in xml, "package rename went wrong"
 
     label_re = re.compile(r'(@string/\w+)')
     mlabel = re.search(r'<application[^>]*android:label="([^"]+)"', xml)
