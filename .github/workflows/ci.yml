@@ -61,8 +61,8 @@ jobs:
       - name: Fetch TikTok sound
         run: python scripts/fetch_sound.py --url "$TIKTOK_URL" --out work/tiktok/sound.bin
 
-      - name: Prepare ~1 s jump clip
-        run: python scripts/prepare_jump_sound.py --src work/tiktok/sound.bin --outdir work/jump
+      - name: Prepare random 3 s jump clips
+        run: python scripts/prepare_jump_sound.py --src work/tiktok/sound.bin --outdir work/jump --random-sec 3 --count 143 --seed 20261210
 
       - name: Merge XAPK into single APK
         run: java -jar tools/APKEditor.jar m -i work/original.xapk -o work/wk_merged.apk
@@ -74,7 +74,7 @@ jobs:
         run: |
           echo "$MOD_KEYSTORE_B64" | base64 -d > work/mod.keystore
           python scripts/build_mod.py \
-            --apk work/wk_merged.apk --clip work/jump/clip.wav --out work/mod.apk \
+            --apk work/wk_merged.apk --clip-dir work/jump --out work/mod.apk \
             --workdir build --apktool tools/apktool.jar \
             --zipalign tools/android-15/zipalign --apksigner tools/android-15/apksigner \
             --keystore work/mod.keystore --ks-pass "$MOD_KS_PASS"
@@ -85,7 +85,7 @@ jobs:
         run: |
           python scripts/verify_mod.py \
             --apk work/mod.apk --original work/wk_merged.apk \
-            --clip build/jump_clip.m4a --keystore work/mod.keystore --ks-pass "$MOD_KS_PASS" \
+            --hashes build/sample_hashes.json --keystore work/mod.keystore --ks-pass "$MOD_KS_PASS" \
             --apksigner tools/android-15/apksigner --aapt2 tools/android-15/aapt2 \
             --report verify_report.json
 

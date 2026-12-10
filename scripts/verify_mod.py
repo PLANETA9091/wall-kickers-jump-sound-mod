@@ -30,7 +30,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--apk", required=True)
     ap.add_argument("--original", required=True, help="original merged APK")
-    ap.add_argument("--clip", required=True)
+    ap.add_argument("--clip", help="single clip m4a (single-clip mode)")
+    ap.add_argument("--hashes", help="sample_hashes.json from build (per-sample mode)")
     ap.add_argument("--keystore", required=True)
     ap.add_argument("--ks-pass", required=True)
     ap.add_argument("--apksigner", required=True)
@@ -76,19 +77,37 @@ def main():
         m.group(5).decode() for m in JUMP_RE.finditer(catalog)
         if m.group(2).decode() not in EXCLUDE and "jump" in m.group(2).decode().lower()
     })
-    clip = open(args.clip, "rb").read()
+    import hashlib
+    if args.hashes:
+        with open(args.hashes) as fh:
+            expected = json.load(fh)
+    else:
+        single = open(args.clip, "rb").read()
     with zipfile.ZipFile(args.apk) as z:
         names = set(z.namelist())
         missing = [f for f in files if f"assets/Media/Samples/{f}" not in names]
-        diff = [f for f in files if f"assets/Media/Samples/{f}" in names
-                and z.read(f"assets/Media/Samples/{f}") != clip]
-        # audio codec check from an actual patched entry shipped in the APK
-        probe = z.read(f"assets/Media/Samples/{files[0]}") if files and not missing else clip
-        info = subprocess.run(
-            ["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,sample_rate,channels",
-             "-of", "default=noprint_wrappers=1:nokey=1", "-"],
-            input=probe, capture_output=True,
-        ).stdout.decode().split()
+        if args.hashes:
+            diff = [f for f in files if f"assets/Media/Samples/{f}" in names
+                    and hashlib.sha256(z.read(f"assets/Media/Samples/{f}")).hexdigest()
+                    != expected.get(f)]
+        else:
+            diff = [f for f in files if f"assets/Media/Samples/{f}" in names
+                    and z.read(f"assets/Media/Samples/{f}") != single]
+        # audio codec check from actual patched entries shipped in the APK
+        info = []
+        for pf in files[:3]:
+            p = f"assets/Media/Samples/{pf}"
+            if p not in names:
+                continue
+            ci = subprocess.run(
+                ["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,sample_rate,channels",
+                 "-of", "default=noprint_wrappers=1:nokey=1", "-"],
+                input=z.read(p), capture_output=True,
+            ).stdout.decode().split()
+            if not info:
+                info = ci
+            if "aac" not in ci:
+                fails.append(f"codec check failed for {pf}: {ci}")
         # original non-jump samples must be untouched
         others = sorted({
             m.group(5).decode() for m in JUMP_RE.finditer(catalog)
@@ -127,6 +146,7 @@ def main():
         "label": label.group(1) if label else None,
         "jump_samples_replaced": len(files) - len(missing) - len(diff),
         "jump_samples_total": len(files),
+        "mode": "per-sample-random" if args.hashes else "single-clip",
         "clip_codec": "+".join(info),
         "zip_entries": total,
         "ok": not fails,

@@ -57,7 +57,9 @@ def parse_jump_files(apk: str) -> list[dict]:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--apk", required=True, help="original merged APK")
-    ap.add_argument("--clip", required=True, help="prepared clip WAV (~1 s)")
+    ap.add_argument("--clip", help="single prepared clip WAV (same audio for every sample)")
+    ap.add_argument("--clip-dir", dest="clip_dir",
+                    help="directory with clip_*.wav: sample i gets clip (i mod n)")
     ap.add_argument("--out", required=True, help="output mod APK path")
     ap.add_argument("--workdir", required=True)
     ap.add_argument("--apktool", required=True, help="path to apktool.jar")
@@ -70,38 +72,69 @@ def main():
     wd = os.path.abspath(args.workdir)
     os.makedirs(wd, exist_ok=True)
 
-    # 1+2. catalog + clip encoding
+    # 1+2. catalog + clip encoding (single clip or per-sample clip dir)
     jumps = parse_jump_files(args.apk)
     files = sorted({j["file"] for j in jumps})
     print(f"jump samples to patch: {len(files)} (from {len(jumps)} catalog entries)")
-    clip_m4a = os.path.join(wd, "jump_clip.m4a")
-    run([
-        "ffmpeg", "-v", "error", "-y", "-i", args.clip,
-        "-c:a", "aac", "-b:a", "48k", "-ar", "44100", "-ac", "1",
-        "-movflags", "+faststart", clip_m4a,
-    ])
-    new_bytes = open(clip_m4a, "rb").read()
-    print(f"clip m4a: {len(new_bytes)} bytes")
+    if not args.clip and not args.clip_dir:
+        sys.exit("need --clip or --clip-dir")
+    import glob as _glob
+    import hashlib
+    clip_bytes = []
+    if args.clip_dir:
+        wavs = sorted(_glob.glob(os.path.join(args.clip_dir, "clip_*.wav")))
+        if not wavs:
+            sys.exit(f"no clip_*.wav in {args.clip_dir}")
+        cmdir = os.path.join(wd, "clips")
+        shutil.rmtree(cmdir, ignore_errors=True)
+        os.makedirs(cmdir)
+        for i, w in enumerate(wavs):
+            m4a = os.path.join(cmdir, f"clip_{i:04d}.m4a")
+            run([
+                "ffmpeg", "-v", "error", "-y", "-i", w,
+                "-c:a", "aac", "-b:a", "48k", "-ar", "44100", "-ac", "1",
+                "-movflags", "+faststart", m4a,
+            ])
+            clip_bytes.append(open(m4a, "rb").read())
+        print(f"clip dir: {len(clip_bytes)} clips, sample i <- clip (i mod {len(clip_bytes)})")
+    else:
+        clip_m4a = os.path.join(wd, "jump_clip.m4a")
+        run([
+            "ffmpeg", "-v", "error", "-y", "-i", args.clip,
+            "-c:a", "aac", "-b:a", "48k", "-ar", "44100", "-ac", "1",
+            "-movflags", "+faststart", clip_m4a,
+        ])
+        clip_bytes = [open(clip_m4a, "rb").read()]
+        print(f"clip m4a: {len(clip_bytes[0])} bytes")
 
     # 3. patch sample entries via zip CLI update (other entries untouched)
     stage = os.path.join(wd, "zipstage")
     shutil.rmtree(stage, ignore_errors=True)
     staged = []
-    for f in files:
+    hashes = {}
+    for i, f in enumerate(files):
+        b = clip_bytes[i % len(clip_bytes)]
         dst = os.path.join(stage, "assets", "Media", "Samples", f)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         with open(dst, "wb") as fh:
-            fh.write(new_bytes)
+            fh.write(b)
         staged.append(os.path.relpath(dst, stage))
+        hashes[f] = hashlib.sha256(b).hexdigest()
     audio_apk = os.path.join(wd, "audio_patched.apk")
     shutil.copy(args.apk, audio_apk)
     run(["zip", "-q", audio_apk, *staged], cwd=stage)
     # confirm the patch landed
     with zipfile.ZipFile(audio_apk) as z:
-        patched = sum(1 for f in files if z.read(f"assets/Media/Samples/{f}") == new_bytes)
+        patched = sum(
+            1 for f in files
+            if hashlib.sha256(z.read(f"assets/Media/Samples/{f}")).hexdigest() == hashes[f]
+        )
     print(f"patched inside apk: {patched}/{len(files)}")
     if patched != len(files):
         sys.exit("audio patch incomplete")
+    with open(os.path.join(wd, "sample_hashes.json"), "w") as fh:
+        json.dump(hashes, fh, indent=1, sort_keys=True)
+    print(f"wrote sample_hashes.json ({len(hashes)} entries)")
 
     # 4. apktool decode / manifest+label edit / build
     dec = os.path.join(wd, "decode")
