@@ -60,6 +60,8 @@ def main():
     ap.add_argument("--clip", help="single prepared clip WAV (same audio for every sample)")
     ap.add_argument("--clip-dir", dest="clip_dir",
                     help="directory with clip_*.wav: sample i gets clip (i mod n)")
+    ap.add_argument("--assets-dir", dest="assets_dir",
+                    help="directory staged verbatim into the APK (relative paths = apk paths)")
     ap.add_argument("--out", required=True, help="output mod APK path")
     ap.add_argument("--workdir", required=True)
     ap.add_argument("--apktool", required=True, help="path to apktool.jar")
@@ -120,6 +122,24 @@ def main():
             fh.write(b)
         staged.append(os.path.relpath(dst, stage))
         hashes[f] = hashlib.sha256(b).hexdigest()
+    # extra assets (textures, prize sounds...) staged verbatim by relative path
+    extras = 0
+    if args.assets_dir:
+        base = os.path.abspath(args.assets_dir)
+        for root, _, fns in os.walk(base):
+            for fn in sorted(fns):
+                src = os.path.join(root, fn)
+                rel = os.path.relpath(src, base).replace(os.sep, "/")
+                dst = os.path.join(stage, rel)
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                b = open(src, "rb").read()
+                with open(dst, "wb") as fh:
+                    fh.write(b)
+                staged.append(rel)
+                hashes[rel] = hashlib.sha256(b).hexdigest()
+                extras += 1
+        if extras:
+            print(f"extra assets staged: {extras}")
     audio_apk = os.path.join(wd, "audio_patched.apk")
     shutil.copy(args.apk, audio_apk)
     run(["zip", "-q", audio_apk, *staged], cwd=stage)
@@ -129,9 +149,15 @@ def main():
             1 for f in files
             if hashlib.sha256(z.read(f"assets/Media/Samples/{f}")).hexdigest() == hashes[f]
         )
+        extra_patched = sum(
+            1 for k, v in hashes.items() if "/" in k
+            if hashlib.sha256(z.read(k)).hexdigest() == v
+        )
     print(f"patched inside apk: {patched}/{len(files)}")
     if patched != len(files):
         sys.exit("audio patch incomplete")
+    if extras and extra_patched != extras:
+        sys.exit(f"extra asset patch incomplete: {extra_patched}/{extras}")
     with open(os.path.join(wd, "sample_hashes.json"), "w") as fh:
         json.dump(hashes, fh, indent=1, sort_keys=True)
     print(f"wrote sample_hashes.json ({len(hashes)} entries)")

@@ -74,7 +74,8 @@ jobs:
         run: |
           echo "$MOD_KEYSTORE_B64" | base64 -d > work/mod.keystore
           python scripts/build_mod.py \
-            --apk work/wk_merged.apk --clip-dir work/jump --out work/mod.apk \
+            --apk work/wk_merged.apk --clip-dir work/jump \
+            --assets-dir work/csgo_assets --out work/mod.apk \
             --workdir build --apktool tools/apktool.jar \
             --zipalign tools/android-15/zipalign --apksigner tools/android-15/apksigner \
             --keystore work/mod.keystore --ks-pass "$MOD_KS_PASS"

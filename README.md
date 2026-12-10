@@ -80,3 +80,33 @@ jako aktualizacje.
 2. Zainstaluj `mod.apk` (zezwól na instalację z nieznanych źródeł).
 3. Na pierwszym starcie gra poprosi o dostęp do pamięci/wibracji tak jak oryginał.
 4. Skacz — każdy skok odtwarza dźwięk z TikToka.
+
+## CS:GO skrzynki (dekompilacja assetów)
+
+Mod reskinuje **wszystkie skrzynki/prezenty** w grze na skrzynki w stylu CS:GO
+i podmienia dźwięki losowania na mechanikę ruletki:
+
+| Asset | Co zawiera | Zmiana |
+| --- | --- | --- |
+| `Texture Groups/winaprize.ptex` | kapsuła "Win A Prize": zamknięta kula + wieko + taca | zamknięty case / odkręcone wieko / otwarta taca z poświatą |
+| `Texture Groups/freegift.ptex` | darmowy prezent: zamknięte pudełko + otwarte | zamknięty case / otwarty case (wieko + świecąca taca) |
+| `Samples/spin%1..%13.m4a` | tyknięcia koła fortuny | 13 wariantów mechanicznych "clicków" ruletki CS:GO |
+| `Samples/ui_giftsplosion.m4a` | otwarcie nagrody | zapadka case'a + wzmach + dzwoneczki ujawnienia |
+
+Formaty bez zmian (`.ptex` = 80 B nagłówka + surowe RGBA, dźwięk = AAC 44100
+mono) — silnik wczytuje je jak oryginały, więc animacje otwierania wbudowane w
+grę (rozlot wieka, wybuch konfetti, odsłonięcie nagrody) grają teraz na
+grafikach case'ów. Edycja krzywych ruchu (`.panims`) nie jest możliwa z poziomu
+danych — animacje są referencjonowane po ID w binarnym katalogu.
+
+Dekompilacja/analiza (`scripts/`):
+- `inspect_game.py`, `inspect_sprites.py`, `inspect_code.py` — parser binarnego
+  katalogu `project.pgame` (obiekty = `[len][klucz][8B id][typ][len][wartość]`),
+  mapowanie nazwa→plik, własności sprite'ów i cząstek.
+- `parse_panimations.py`, `sprite_boxes.py` — format `.panims` (definicje
+  sprite'ów: texGroup, `.ptex`, kwanty UV, `fps=60`), prostokąty pasów.
+- `csgo_art.py` — rysuje 5 sprite'ów case'ów do atlasów (half-res + nearest ×2).
+- `csgo_sounds.py` — syntezuje tyknięcia i otwarcie case'a (numpy → WAV → AAC).
+
+Gotowe assety są w repo (`work/csgo_assets/`) i wchodzi je build przez
+`--assets-dir work/csgo_assets`; verify sprawdza ich SHA-256 w gotowym APK.

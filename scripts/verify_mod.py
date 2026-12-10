@@ -108,6 +108,14 @@ def main():
                 info = ci
             if "aac" not in ci:
                 fails.append(f"codec check failed for {pf}: {ci}")
+        # extra assets (full-path keys in the hashes file) must match byte-for-byte
+        extra_keys = [k for k in expected if "/" in k] if args.hashes else []
+        extra_bad = []
+        for k in extra_keys:
+            if k not in names:
+                extra_bad.append(k + " (missing)")
+            elif hashlib.sha256(z.read(k)).hexdigest() != expected[k]:
+                extra_bad.append(k)
         # original non-jump samples must be untouched
         others = sorted({
             m.group(5).decode() for m in JUMP_RE.finditer(catalog)
@@ -126,6 +134,9 @@ def main():
         total = len(z.namelist())
 
     print(f"jump samples: {len(files)} | missing: {len(missing)} | differing: {len(diff)}")
+    print(f"extra assets: {len(extra_keys)} | bad: {len(extra_bad)}")
+    if extra_bad:
+        fails.append("extra assets not verified: " + ", ".join(extra_bad[:5]))
     print(f"clip codec: {info}")
     print(f"excluded samples untouched: {untouched}")
     print(f"resources.arsc stored: {arsc_stored} | .so stored: {so_stored} ({len(sos)} libs)")
@@ -147,6 +158,7 @@ def main():
         "jump_samples_replaced": len(files) - len(missing) - len(diff),
         "jump_samples_total": len(files),
         "mode": "per-sample-random" if args.hashes else "single-clip",
+        "extra_assets": len(extra_keys),
         "clip_codec": "+".join(info),
         "zip_entries": total,
         "ok": not fails,
