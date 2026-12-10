@@ -92,6 +92,8 @@ i podmienia dźwięki losowania na mechanikę ruletki:
 | `Texture Groups/freegift.ptex` | darmowy prezent: zamknięte pudełko + otwarte | zamknięty case / otwarty case (wieko + świecąca taca) |
 | `Samples/spin%1..%13.m4a` | tyknięcia koła fortuny | 13 wariantów mechanicznych "clicków" ruletki CS:GO |
 | `Samples/ui_giftsplosion.m4a` | otwarcie nagrody | zapadka case'a + wzmach + dzwoneczki ujawnienia |
+| `Texture Groups/themeSelect.ptex` | ikony motywów w kole fortuny | 6 ikon broni CS:GO z ramkami rarity (AK/AWP/M4/Deagle/Karambit/Nova) |
+| `project.pgame` (katalog) | emitery cząstek konfetti | gravityY -300→-140, lifetime 1.0→2.5, angularVelocity 0.0→9.0 (dłuższy, wirujący burst) |
 
 Formaty bez zmian (`.ptex` = 80 B nagłówka + surowe RGBA, dźwięk = AAC 44100
 mono) — silnik wczytuje je jak oryginały, więc animacje otwierania wbudowane w
@@ -107,6 +109,13 @@ Dekompilacja/analiza (`scripts/`):
   sprite'ów: texGroup, `.ptex`, kwanty UV, `fps=60`), prostokąty pasów.
 - `csgo_art.py` — rysuje 5 sprite'ów case'ów do atlasów (half-res + nearest ×2).
 - `csgo_sounds.py` — syntezuje tyknięcia i otwarcie case'a (numpy → WAV → AAC).
+- `csgo_weapons.py` — ikony broni rarity w kole fortuny.
+- `patch_catalog_fx.py` — tuning emiterów konfetti w katalogu (same-length, offsets bez zmian).
+
+Efekt w grze: koło fortuny = ruletka broni CS:GO (13 wariantów tyknięć),
+kapsuła/prezent = otwierany case (wieko odlatuje, taca ze świecącą nagrodą),
+konfetti wiruje i opada dłużej. Krzywe ruchu `.panims` pozostają natywne —
+animacje referencjonowane są po binarnych ID.
 
 Gotowe assety są w repo (`work/csgo_assets/`) i wchodzi je build przez
 `--assets-dir work/csgo_assets`; verify sprawdza ich SHA-256 w gotowym APK.
