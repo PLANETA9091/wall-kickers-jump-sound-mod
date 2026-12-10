@@ -111,6 +111,7 @@ Dekompilacja/analiza (`scripts/`):
 - `csgo_sounds.py` — syntezuje tyknięcia i otwarcie case'a (numpy → WAV → AAC).
 - `csgo_weapons.py` — ikony broni rarity w kole fortuny.
 - `patch_catalog_fx.py` — tuning emiterów konfetti w katalogu (same-length, offsets bez zmian).
+- `apply_roulette.py` — wstrzykiwanie overlay ruletki CS:GO do zdekodowanego APK.
 
 Efekt w grze: koło fortuny = ruletka broni CS:GO (13 wariantów tyknięć),
 kapsuła/prezent = otwierany case (wieko odlatuje, taca ze świecącą nagrodą),
