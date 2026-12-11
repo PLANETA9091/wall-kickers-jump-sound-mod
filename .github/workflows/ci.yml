@@ -96,9 +96,9 @@ jobs:
       - name: Emulator smoke test
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 30
+          api-level: 34
           target: google_apis
           arch: x86_64
           emulator-boot-timeout: 1500
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics
           script: bash scripts/emulator_smoke.sh work/mod.apk "$MOD_PKG" "$ACTIVITY"
