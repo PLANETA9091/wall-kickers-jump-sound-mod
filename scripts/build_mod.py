@@ -36,7 +36,7 @@ MOD_LABEL = "Wall Kickers Z MOD"
 
 def run(cmd, **kw):
     print("+", " ".join(str(c) for c in cmd))
-    r = subprocess.run(cmd, **kw)
+    r = subprocess.run(cmd, stderr=subprocess.STDOUT, **kw)
     if r.returncode != 0:
         sys.exit(f"command failed ({r.returncode}): {cmd}")
 
