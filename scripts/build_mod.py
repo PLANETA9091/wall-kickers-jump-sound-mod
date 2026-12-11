@@ -207,6 +207,10 @@ def main():
         open(man, "w", encoding="utf-8").write(xml)
         print("label literal set in manifest")
 
+    # 4b. CS:GO roulette overlay (smali classes2 + onWindowFocusChanged hook)
+    rou = os.path.join(os.path.dirname(os.path.abspath(__file__)), "apply_roulette.py")
+    run(["python3", rou, dec])
+
     unbuilt = os.path.join(wd, "mod_unsigned.apk")
     if os.path.exists(unbuilt):
         os.remove(unbuilt)

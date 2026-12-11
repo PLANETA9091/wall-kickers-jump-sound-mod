@@ -4,7 +4,8 @@
 Usage:  python3 scripts/apply_roulette.py <decoded-apk-dir>
 
 1. Copies smali/com/wkmod/roulette/RouletteView.smali into smali_classes2/.
-2. Adds the attach() hook after super.onCreate() in KumoAppActivity.
+2. Adds the attach() hook to KumoAppActivity.onWindowFocusChanged (AFTER the
+   content view exists, so the overlay lands on top of the game view).
 
 RouletteView implements everything: an "OPEN CASE" button pinned bottom-right
 of the decor view, a fullscreen overlay with a horizontal item strip that
@@ -16,8 +17,8 @@ import shutil
 import sys
 
 HOOK = "    invoke-static {p0}, Lcom/wkmod/roulette/RouletteView;->attach(Landroid/app/Activity;)V\n"
+ANCHOR = "    invoke-static {p0}, Lcom/kumobius/android/Utils;->setImmersiveMode(Landroid/app/Activity;)V\n"
 ACTIVITY = "smali_classes2/com/kumobius/android/KumoAppActivity.smali"
-SUPER_LINE = "    invoke-super {p0, p1}, Landroidx/appcompat/app/AppCompatActivity;->onCreate(Landroid/os/Bundle;)V\n"
 
 
 def main():
@@ -34,12 +35,12 @@ def main():
     code = open(act, encoding="utf-8").read()
     if "RouletteView;->attach" in code:
         print("hook already present")
-    elif SUPER_LINE in code:
-        code = code.replace(SUPER_LINE, SUPER_LINE + "\n" + HOOK, 1)
-        open(act, "w", encoding="utf-8").write(code)
-        print("hook injected into KumoAppActivity.onCreate")
-    else:
-        raise SystemExit("super.onCreate anchor not found - inspect manually")
+        return
+    if code.count(ANCHOR) != 1:
+        raise SystemExit("onWindowFocusChanged anchor not found exactly once - inspect manually")
+    code = code.replace(ANCHOR, ANCHOR + "\n" + HOOK, 1)
+    open(act, "w", encoding="utf-8").write(code)
+    print("hook injected into KumoAppActivity.onWindowFocusChanged")
 
 
 if __name__ == "__main__":

@@ -37,6 +37,22 @@ if [ -z "$PID2" ]; then
 fi
 echo "process still alive: $PID2"
 
+# --- CS:GO roulette overlay: tap OPEN CASE (bottom-right decor button) and
+# survive spin -> tick phase -> reveal (gold frame + case-open sound) ---
+wm=$(adb shell wm size | tr -d '\r')
+W=$(echo "$wm" | awk '{print $NF}' | cut -d x -f1)
+H=$(echo "$wm" | awk '{print $NF}' | cut -d x -f2)
+TX=$((W - 110)); TY=$((H - 245))
+echo "tapping OPEN CASE at ${TX}x${TY} (screen ${W}x${H})"
+adb shell input tap "$TX" "$TY"
+sleep 3
+adb shell pidof "$PKG" >/dev/null || { echo "FAIL: died right after OPEN CASE tap (overlay start)"; adb logcat -d | tail -300 || true; exit 1; }
+sleep 7
+adb shell pidof "$PKG" >/dev/null || { echo "FAIL: died during spin/tick phase"; adb logcat -d | tail -300 || true; exit 1; }
+sleep 12
+adb shell pidof "$PKG" >/dev/null || { echo "FAIL: died during reveal phase"; adb logcat -d | tail -300 || true; exit 1; }
+echo "roulette cycle survived (tap -> spin -> reveal)"
+
 echo "focused window:"
 adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus || true
 

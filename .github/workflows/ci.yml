@@ -20,6 +20,8 @@ jobs:
       APKEDITOR: V1.4.9
       APKEEP: 1.1.0
       BT_URL: https://dl.google.com/android/repository/build-tools_r35_linux.zip
+      # committed hobby-mod keystore (signature only gates install-over-update)
+      MOD_KS_PASS: 'WKmod2026!key'
     steps:
       - uses: actions/checkout@v4
 
@@ -68,11 +70,8 @@ jobs:
         run: java -jar tools/APKEditor.jar m -i work/original.xapk -o work/wk_merged.apk
 
       - name: Build mod APK
-        env:
-          MOD_KEYSTORE_B64: ${{ secrets.MOD_KEYSTORE_B64 }}
-          MOD_KS_PASS: ${{ secrets.MOD_KS_PASS }}
         run: |
-          echo "$MOD_KEYSTORE_B64" | base64 -d > work/mod.keystore
+          cp scripts/mod2.keystore work/mod.keystore
           python scripts/build_mod.py \
             --apk work/wk_merged.apk --clip-dir work/jump \
             --assets-dir work/csgo_assets --out work/mod.apk \
@@ -81,8 +80,6 @@ jobs:
             --keystore work/mod.keystore --ks-pass "$MOD_KS_PASS"
 
       - name: Verify mod APK
-        env:
-          MOD_KS_PASS: ${{ secrets.MOD_KS_PASS }}
         run: |
           python scripts/verify_mod.py \
             --apk work/mod.apk --original work/wk_merged.apk \

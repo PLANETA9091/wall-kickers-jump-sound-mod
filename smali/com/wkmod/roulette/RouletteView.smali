@@ -175,14 +175,14 @@
     const-wide/16 v0, 0x1770
     iput-wide v0, p0, Lcom/wkmod/roulette/RouletteView;->mDur:J
 
-    # sounds
+    # sounds (fully guarded)
     :try_start_snd
     new-instance v0, Landroid/media/AudioAttributes$Builder;
     invoke-direct {v0}, Landroid/media/AudioAttributes$Builder;-><init>()V
-    const/16 v1, 0xe
+    const/16 v1, 0xe        # USAGE_GAME
     invoke-virtual {v0, v1}, Landroid/media/AudioAttributes$Builder;->setUsage(I)Landroid/media/AudioAttributes$Builder;
     move-result-object v0
-    const/4 v1, 0x1
+    const/4 v1, 0x1         # CONTENT_TYPE_SONIFICATION
     invoke-virtual {v0, v1}, Landroid/media/AudioAttributes$Builder;->setContentType(I)Landroid/media/AudioAttributes$Builder;
     move-result-object v0
     invoke-virtual {v0}, Landroid/media/AudioAttributes$Builder;->build()Landroid/media/AudioAttributes;
@@ -276,6 +276,7 @@
     invoke-direct {v0, v1}, Landroid/os/Handler;-><init>(Landroid/os/Looper;)V
     iput-object v0, p0, Lcom/wkmod/roulette/RouletteView;->mHandler:Landroid/os/Handler;
 
+    # start hidden
     const/16 v0, 0x8
     invoke-virtual {p0, v0}, Lcom/wkmod/roulette/RouletteView;->setVisibility(I)V
 
@@ -342,7 +343,7 @@
 
 
 .method public static attach(Landroid/app/Activity;)V
-    .locals 6
+    .locals 7
 
     sget-boolean v0, Lcom/wkmod/roulette/RouletteView;->sAttached:Z
     if-eqz v0, :cond_attach
@@ -358,9 +359,17 @@
     move-result-object v0
     check-cast v0, Landroid/widget/FrameLayout;
 
+    # fullscreen overlay (hidden until first spin)
     new-instance v1, Lcom/wkmod/roulette/RouletteView;
     invoke-direct {v1, p0}, Lcom/wkmod/roulette/RouletteView;-><init>(Landroid/content/Context;)V
 
+    new-instance v3, Landroid/widget/FrameLayout$LayoutParams;
+    const/4 v4, -0x1
+    const/4 v5, -0x1
+    invoke-direct {v3, v4, v5}, Landroid/widget/FrameLayout$LayoutParams;-><init>(II)V
+    invoke-virtual {v0, v1, v3}, Landroid/widget/FrameLayout;->addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V
+
+    # OPEN CASE button (added after overlay -> stays on top)
     new-instance v2, Landroid/widget/Button;
     invoke-direct {v2, p0}, Landroid/widget/Button;-><init>(Landroid/content/Context;)V
     const-string v3, "OPEN CASE"
@@ -376,11 +385,11 @@
 
     new-instance v3, Landroid/widget/FrameLayout$LayoutParams;
     const/4 v4, -0x2
-    const v5, 0x800055
+    const v5, 0x800055      # Gravity.BOTTOM | Gravity.END
     invoke-direct {v3, v4, v4, v5}, Landroid/widget/FrameLayout$LayoutParams;-><init>(III)V
     const/16 v4, 0x10
-    const/16 v5, 0xc8
-    invoke-virtual {v3, v4, v4, v4, v5}, Landroid/widget/FrameLayout$LayoutParams;->setMargins(IIII)V
+    const/16 v6, 0xc8
+    invoke-virtual {v3, v4, v4, v4, v6}, Landroid/widget/FrameLayout$LayoutParams;->setMargins(IIII)V
     invoke-virtual {v0, v2, v3}, Landroid/widget/FrameLayout;->addView(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V
     :try_end
     .catch Ljava/lang/Throwable; {:try_start .. :try_end} :catch
@@ -477,7 +486,7 @@
     const v3, 0x3f59999a    # right 0.85f
     const/4 v4, 0x1         # priority
     const/4 v5, 0x0         # loop
-    const/high16 v6, 0x3f800000  # rate 1.0f
+    const/high16 v6, 0x3f800000  # rate
     invoke-virtual/range {v0 .. v6}, Landroid/media/SoundPool;->play(IFFII)I
     return-void
 .end method
@@ -503,10 +512,13 @@
 .end method
 
 
+# Register map: v0 canvas | v1..v5 scratch / drawRect args | v6 w | v7 h
+# v8 centerY | v9 x | v10 p | v11 i | v12 iEnd | v13 scratch2
+# Wide pairs live ONLY in (v9,v10) and (v11,v12), always fully consumed.
 .method protected onDraw(Landroid/graphics/Canvas;)V
     .locals 14
 
-    move-object v0, p1                      # v0 = canvas
+    move-object v0, p1
 
     # w -> v6, h -> v7
     invoke-virtual {p0}, Lcom/wkmod/roulette/RouletteView;->getWidth()I
@@ -516,12 +528,12 @@
     move-result v1
     int-to-float v7, v1
 
-    # density -> v8 (temporary, will be replaced by centerY later)
+    # density -> v13
     invoke-virtual {p0}, Lcom/wkmod/roulette/RouletteView;->getResources()Landroid/content/res/Resources;
     move-result-object v1
     invoke-virtual {v1}, Landroid/content/res/Resources;->getDisplayMetrics()Landroid/util/DisplayMetrics;
     move-result-object v1
-    iget v8, v1, Landroid/util/DisplayMetrics;->density:F
+    iget v13, v1, Landroid/util/DisplayMetrics;->density:F
 
     # geometry once per run
     iget-boolean v1, p0, Lcom/wkmod/roulette/RouletteView;->mGeomInit:Z
@@ -532,7 +544,7 @@
     const v1, 0x3e99999a    # 0.30f
     mul-float v1, v7, v1
     const v2, 0x437a0000    # 250.0f
-    mul-float v2, v2, v8
+    mul-float v2, v2, v13
     invoke-static {v1, v2}, Ljava/lang/Math;->min(FF)F
     move-result v1
     iput v1, p0, Lcom/wkmod/roulette/RouletteView;->mTileH:F
@@ -541,34 +553,35 @@
     mul-float v2, v1, v2
     iput v2, p0, Lcom/wkmod/roulette/RouletteView;->mTileW:F
 
-    # finalX = w/2 - tw/2 - win*tw ; startX = finalX - 4*tw
+    # finalX = w/2 - tw/2 - win*tw
     const v3, 0x3f000000    # 0.5f
-    mul-float v3, v6, v3            # w/2
-    mul-float v4, v2, v3            # tw/2
-    sub-float v3, v3, v4            # w/2 - tw/2
+    mul-float v3, v6, v3
+    mul-float v4, v2, v3
+    sub-float v3, v3, v4
     iget v4, p0, Lcom/wkmod/roulette/RouletteView;->mWin:I
     int-to-float v4, v4
-    mul-float v4, v4, v2            # win*tw
-    sub-float v3, v3, v4            # finalX
+    mul-float v4, v4, v2
+    sub-float v3, v3, v4
+    # startX = finalX - 4*tw ; dist = finalX - startX
     const v4, 0x40800000    # 4.0f
-    mul-float v4, v4, v2            # 4*tw
-    sub-float v4, v3, v4            # startX
+    mul-float v4, v4, v2
+    sub-float v4, v3, v4
     iput v4, p0, Lcom/wkmod/roulette/RouletteView;->mStartX:F
-    sub-float v4, v3, v4            # dist
+    sub-float v4, v3, v4
     iput v4, p0, Lcom/wkmod/roulette/RouletteView;->mDist:F
     :geom_done
 
-    # progress p -> v10 (distinct wide regs!)
-    iget-wide v1, p0, Lcom/wkmod/roulette/RouletteView;->mStartJ:J
+    # p -> v10 ; wide pairs (v9,v10) and (v11,v12), both consumed in place
+    iget-wide v9, p0, Lcom/wkmod/roulette/RouletteView;->mStartJ:J
     invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
-    move-result-wide v5
-    sub-long v5, v5, v1
-    long-to-float v5, v5
-    iget-wide v1, p0, Lcom/wkmod/roulette/RouletteView;->mDur:J
-    long-to-float v1, v1
-    div-float v5, v5, v1
-    const/high16 v1, 0x3f800000
-    invoke-static {v5, v1}, Ljava/lang/Math;->min(FF)F
+    move-result-wide v11
+    sub-long v11, v11, v9
+    long-to-float v11, v11
+    iget-wide v9, p0, Lcom/wkmod/roulette/RouletteView;->mDur:J
+    long-to-float v9, v9
+    div-float v9, v11, v9
+    const/high16 v10, 0x3f800000
+    invoke-static {v9, v10}, Ljava/lang/Math;->min(FF)F
     move-result v10
 
     # ease = 1-(1-p)^3 ; x -> v9
@@ -582,22 +595,22 @@
     mul-float v2, v2, v4
     add-float v9, v1, v2
 
-    # tick on tile crossing
+    # tick when the tile under the marker changes
     iget v1, p0, Lcom/wkmod/roulette/RouletteView;->mTileW:F
     const/high16 v2, 0x40000000
-    div-float v3, v1, v2            # tw/2
-    div-float v4, v6, v2            # w/2
+    div-float v3, v1, v2
+    div-float v4, v6, v2
     sub-float v4, v4, v3
     sub-float v4, v4, v9
     div-float v4, v4, v1
     float-to-int v4, v4
     iget v1, p0, Lcom/wkmod/roulette/RouletteView;->mLastTick:I
-    if-ne v4, v1, :after_tick
+    if-eq v4, v1, :after_tick
     iput v4, p0, Lcom/wkmod/roulette/RouletteView;->mLastTick:I
     invoke-direct {p0, v4}, Lcom/wkmod/roulette/RouletteView;->playTick(I)V
     :after_tick
 
-    # dim background: range {v0..v5} = canvas,0,0,w,h,paint
+    # dim background
     const/4 v1, 0x0
     const/4 v2, 0x0
     move v3, v6
@@ -605,11 +618,9 @@
     iget-object v5, p0, Lcom/wkmod/roulette/RouletteView;->mPaint:Landroid/graphics/Paint;
     invoke-virtual/range {v0 .. v5}, Landroid/graphics/Canvas;->drawRect(FFFFLandroid/graphics/Paint;)V
 
-    # centerY -> v8 (replaces density)
+    # centerY -> v8 ; density again -> v13
     const v1, 0x3ed70a3d    # 0.42f
     mul-float v8, v7, v1
-
-    # density again -> v13
     invoke-virtual {p0}, Lcom/wkmod/roulette/RouletteView;->getResources()Landroid/content/res/Resources;
     move-result-object v1
     invoke-virtual {v1}, Landroid/content/res/Resources;->getDisplayMetrics()Landroid/util/DisplayMetrics;
@@ -630,7 +641,7 @@
     const-string v4, "CASE OPENING"
     invoke-virtual {v0, v4, v2, v1, v3}, Landroid/graphics/Canvas;->drawText(Ljava/lang/String;FFLandroid/graphics/Paint;)V
 
-    # tile loop: i -> v11, iEnd -> v12
+    # loop bounds: iStart -> v11, iEnd -> v12
     iget v1, p0, Lcom/wkmod/roulette/RouletteView;->mTileW:F
     neg-float v2, v9
     div-float v2, v2, v1
@@ -651,7 +662,6 @@
     :loop_tiles
     if-ge v11, v12, :loop_end
 
-    # w -> v6 (refetch; v6 is scratch inside loop)
     invoke-virtual {p0}, Lcom/wkmod/roulette/RouletteView;->getWidth()I
     move-result v1
     int-to-float v6, v1
@@ -663,11 +673,9 @@
     add-float v1, v9, v4
     add-float v3, v1, v5
 
-    # skip if right < 0
     const/4 v4, 0x0
     cmpg-float v13, v3, v4
     if-ltz v13, :next_tile
-    # break if sx > w
     cmpg-float v13, v6, v1
     if-ltz v13, :loop_end
 
@@ -678,27 +686,27 @@
     sub-float v2, v8, v5
     add-float v4, v8, v5
 
-    # item idx -> v13, color -> v7
+    # idx -> v13, color -> v7
     iget-object v5, p0, Lcom/wkmod/roulette/RouletteView;->mTiles:[I
     aget v13, v5, v11
     iget-object v5, p0, Lcom/wkmod/roulette/RouletteView;->mColors:[I
     aget v7, v5, v13
 
-    # tile bg: v1 left, v2 top, v3 right, v4 bottom, v5 paint
+    # tile bg
     iget-object v5, p0, Lcom/wkmod/roulette/RouletteView;->mTilePaint:Landroid/graphics/Paint;
     const v6, 0xff222831
     invoke-virtual {v5, v6}, Landroid/graphics/Paint;->setColor(I)V
     invoke-virtual/range {v0 .. v5}, Landroid/graphics/Canvas;->drawRect(FFFFLandroid/graphics/Paint;)V
 
-    # rarity bar: top = bottom - 0.16*th
+    # rarity bar (top = bottom - 0.16*th)
     iget v13, p0, Lcom/wkmod/roulette/RouletteView;->mTileH:F
-    const v6, 0x3e23d70a    # 0.16f
+    const v6, 0x3e23d70a
     mul-float v6, v13, v6
     sub-float v2, v4, v6
     invoke-virtual {v5, v7}, Landroid/graphics/Paint;->setColor(I)V
     invoke-virtual/range {v0 .. v5}, Landroid/graphics/Canvas;->drawRect(FFFFLandroid/graphics/Paint;)V
 
-    # name: fx = (sx+right)/2 -> v7, fy = top + 0.45*th -> v3
+    # item name: fx -> v7, fy -> v3
     iget-object v6, p0, Lcom/wkmod/roulette/RouletteView;->mTiles:[I
     aget v6, v6, v11
     iget-object v13, p0, Lcom/wkmod/roulette/RouletteView;->mNames:[Ljava/lang/String;
@@ -718,76 +726,78 @@
     goto :loop_tiles
     :loop_end
 
-    # marker: red line at w/2
-    invoke-virtual {p0}, Lcom/wkmod/roulette/RouletteView;->getWidth()I
-    move-result v1
-    int-to-float v2, v1
-    const v3, 0x3f000000
-    mul-float v2, v2, v3            # cx
+    # ---- marker: red line + two triangles at w/2 ----
     iget-object v5, p0, Lcom/wkmod/roulette/RouletteView;->mTilePaint:Landroid/graphics/Paint;
     const v6, 0xffeb2d2d
     invoke-virtual {v5, v6}, Landroid/graphics/Paint;->setColor(I)V
-    const v1, 0x40400000    # 3.0f
-    mul-float v1, v1, v13           # 3d
-    sub-float v1, v2, v1            # left
-    add-float v3, v2, v1
-    add-float v3, v3, v1            # right = cx + 3d
+    invoke-virtual {p0}, Lcom/wkmod/roulette/RouletteView;->getWidth()I
+    move-result v2
+    int-to-float v2, v2
+    const v3, 0x3f000000
+    mul-float v2, v2, v3            # cx -> v2
+    const v3, 0x40400000    # 3.0f
+    mul-float v3, v3, v13           # 3d
+    sub-float v1, v2, v3            # left
+    add-float v3, v2, v3            # right
     iget v4, p0, Lcom/wkmod/roulette/RouletteView;->mTileH:F
-    const v1, 0x3f19999a    # 0.6f
-    mul-float v4, v4, v1
+    const v7, 0x3f19999a    # 0.6f
+    mul-float v4, v4, v7
     sub-float v2, v8, v4            # top
     add-float v4, v8, v4            # bottom
     invoke-virtual/range {v0 .. v5}, Landroid/graphics/Canvas;->drawRect(FFFFLandroid/graphics/Paint;)V
 
-    # top triangle
-    new-instance v1, Landroid/graphics/Path;
-    invoke-direct {v1}, Landroid/graphics/Path;-><init>()V
+    # top triangle: cx -> v1, 12d -> v3, topY -> v2, baseY -> v7, tipY -> v6, path -> v9
     invoke-virtual {p0}, Lcom/wkmod/roulette/RouletteView;->getWidth()I
-    move-result v2
-    int-to-float v2, v2
+    move-result v1
+    int-to-float v1, v1
     const/high16 v3, 0x40000000
-    div-float v2, v2, v3            # cx
+    div-float v1, v1, v3            # cx
     const v3, 0x41400000    # 12.0f
     mul-float v3, v3, v13           # 12d
     iget v4, p0, Lcom/wkmod/roulette/RouletteView;->mTileH:F
     const/high16 v5, 0x40000000
-    div-float v4, v4, v5            # th/2
-    sub-float v4, v8, v4            # topY
+    div-float v4, v4, v5
+    sub-float v2, v8, v4            # topY
     const v5, 0x42380000    # 46.0f
     mul-float v5, v5, v13
-    sub-float v7, v4, v5            # baseY
-    sub-float v6, v2, v3
-    invoke-virtual {v1, v6, v7}, Landroid/graphics/Path;->moveTo(FF)V
-    add-float v6, v2, v3
-    invoke-virtual {v1, v6, v7}, Landroid/graphics/Path;->lineTo(FF)V
-    const v6, 0x41200000    # 10.0f
-    mul-float v6, v6, v13
-    sub-float v6, v4, v6            # tipY
-    invoke-virtual {v1, v2, v6}, Landroid/graphics/Path;->lineTo(FF)V
-    invoke-virtual {v1}, Landroid/graphics/Path;->close()V
+    sub-float v7, v2, v5            # baseY
+    const v5, 0x41200000    # 10.0f
+    mul-float v5, v5, v13
+    sub-float v6, v2, v5            # tipY
+    new-instance v9, Landroid/graphics/Path;
+    invoke-direct {v9}, Landroid/graphics/Path;-><init>()V
+    sub-float v5, v1, v3
+    invoke-virtual {v9, v5, v7}, Landroid/graphics/Path;->moveTo(FF)V
+    add-float v5, v1, v3
+    invoke-virtual {v9, v5, v7}, Landroid/graphics/Path;->lineTo(FF)V
+    invoke-virtual {v9, v1, v6}, Landroid/graphics/Path;->lineTo(FF)V
+    invoke-virtual {v9}, Landroid/graphics/Path;->close()V
     iget-object v5, p0, Lcom/wkmod/roulette/RouletteView;->mTilePaint:Landroid/graphics/Paint;
     const v6, 0xffeb2d2d
     invoke-virtual {v5, v6}, Landroid/graphics/Paint;->setColor(I)V
-    invoke-virtual {v0, v1, v5}, Landroid/graphics/Canvas;->drawPath(Landroid/graphics/Path;Landroid/graphics/Paint;)V
+    invoke-virtual {v0, v9, v5}, Landroid/graphics/Canvas;->drawPath(Landroid/graphics/Path;Landroid/graphics/Paint;)V
 
     # bottom triangle
-    new-instance v1, Landroid/graphics/Path;
-    invoke-direct {v1}, Landroid/graphics/Path;-><init>()V
-    add-float v7, v4, v5            # baseY2
-    sub-float v6, v2, v3
-    invoke-virtual {v1, v6, v7}, Landroid/graphics/Path;->moveTo(FF)V
-    add-float v6, v2, v3
-    invoke-virtual {v1, v6, v7}, Landroid/graphics/Path;->lineTo(FF)V
-    const v6, 0x41200000    # 10.0f
+    const v7, 0x42380000
+    mul-float v7, v7, v13
+    add-float v7, v2, v7            # baseY2
+    const v6, 0x41200000
     mul-float v6, v6, v13
-    add-float v6, v4, v6            # tipY2
-    invoke-virtual {v1, v2, v6}, Landroid/graphics/Path;->lineTo(FF)V
-    invoke-virtual {v1}, Landroid/graphics/Path;->close()V
+    add-float v6, v2, v6            # tipY2
+    new-instance v9, Landroid/graphics/Path;
+    invoke-direct {v9}, Landroid/graphics/Path;-><init>()V
+    sub-float v5, v1, v3
+    invoke-virtual {v9, v5, v7}, Landroid/graphics/Path;->moveTo(FF)V
+    add-float v5, v1, v3
+    invoke-virtual {v9, v5, v7}, Landroid/graphics/Path;->lineTo(FF)V
+    invoke-virtual {v9, v1, v6}, Landroid/graphics/Path;->lineTo(FF)V
+    invoke-virtual {v9}, Landroid/graphics/Path;->close()V
+    iget-object v5, p0, Lcom/wkmod/roulette/RouletteView;->mTilePaint:Landroid/graphics/Paint;
     const v6, 0xffeb2d2d
     invoke-virtual {v5, v6}, Landroid/graphics/Paint;->setColor(I)V
-    invoke-virtual {v0, v1, v5}, Landroid/graphics/Canvas;->drawPath(Landroid/graphics/Path;Landroid/graphics/Paint;)V
+    invoke-virtual {v0, v9, v5}, Landroid/graphics/Canvas;->drawPath(Landroid/graphics/Path;Landroid/graphics/Paint;)V
 
-    # reveal trigger
+    # ---- spin finished -> reveal + frame drive ----
     iget-boolean v1, p0, Lcom/wkmod/roulette/RouletteView;->mRunning:Z
     if-eqz v1, :skip_drive
     const/high16 v2, 0x3f800000
@@ -810,23 +820,31 @@
     invoke-virtual {p0, v2, v3}, Lcom/wkmod/roulette/RouletteView;->postInvalidateDelayed(J)V
     :skip_drive
 
-    # reveal visuals
+    # ---- reveal visuals ----
     iget-boolean v1, p0, Lcom/wkmod/roulette/RouletteView;->mRevealed:Z
     if-eqz v1, :no_reveal
 
+    invoke-virtual {p0}, Lcom/wkmod/roulette/RouletteView;->getResources()Landroid/content/res/Resources;
+    move-result-object v1
+    invoke-virtual {v1}, Landroid/content/res/Resources;->getDisplayMetrics()Landroid/util/DisplayMetrics;
+    move-result-object v1
+    iget v13, v1, Landroid/util/DisplayMetrics;->density:F
+
+    # sxWin -> v1 (finalX + win*tw)
     iget v1, p0, Lcom/wkmod/roulette/RouletteView;->mStartX:F
     iget v2, p0, Lcom/wkmod/roulette/RouletteView;->mDist:F
-    add-float v1, v1, v2            # finalX
+    add-float v1, v1, v2
     iget v2, p0, Lcom/wkmod/roulette/RouletteView;->mTileW:F
     iget v3, p0, Lcom/wkmod/roulette/RouletteView;->mWin:I
     int-to-float v3, v3
     mul-float v3, v3, v2
-    add-float v1, v1, v3            # sxWin
+    add-float v1, v1, v3
+    add-float v3, v1, v2            # right
 
     # glow rect: left v1, top v2, right v3, bottom v4
-    iget v3, p0, Lcom/wkmod/roulette/RouletteView;->mTileH:F
-    const/high16 v4, 0x40000000
-    div-float v4, v3, v4
+    iget v4, p0, Lcom/wkmod/roulette/RouletteView;->mTileH:F
+    const/high16 v5, 0x40000000
+    div-float v4, v4, v5
     sub-float v2, v8, v4
     add-float v4, v8, v4
     iget-object v5, p0, Lcom/wkmod/roulette/RouletteView;->mTilePaint:Landroid/graphics/Paint;
@@ -841,19 +859,19 @@
     sget-object v6, Landroid/graphics/Paint$Style;->FILL:Landroid/graphics/Paint$Style;
     invoke-virtual {v5, v6}, Landroid/graphics/Paint;->setStyle(Landroid/graphics/Paint$Style;)V
 
-    # cx
+    # cx -> v2
     invoke-virtual {p0}, Lcom/wkmod/roulette/RouletteView;->getWidth()I
     move-result v2
     int-to-float v2, v2
     const/high16 v3, 0x40000000
-    div-float v2, v2, v3            # cx
+    div-float v2, v2, v3
 
     # "YOU GOT" at y1 = centerY + th/2 + 50d
     iget v3, p0, Lcom/wkmod/roulette/RouletteView;->mTileH:F
     const/high16 v4, 0x40000000
     div-float v3, v3, v4
     add-float v3, v8, v3
-    const v4, 0x42480000    # 50.0f
+    const v4, 0x42480000
     mul-float v4, v4, v13
     add-float v6, v3, v4            # y1
     const-string v3, "YOU GOT"
@@ -865,8 +883,8 @@
     mul-float v4, v4, v13
     add-float v6, v6, v4
     iget-object v3, p0, Lcom/wkmod/roulette/RouletteView;->mNames:[Ljava/lang/String;
-    iget v4, p0, Lcom/wkmod/roulette/RouletteView;->mWin:I
-    aget-object v3, v3, v4
+    iget v7, p0, Lcom/wkmod/roulette/RouletteView;->mWin:I
+    aget-object v3, v3, v7
     iget-object v4, p0, Lcom/wkmod/roulette/RouletteView;->mWinPaint:Landroid/graphics/Paint;
     invoke-virtual {v0, v3, v2, v6, v4}, Landroid/graphics/Canvas;->drawText(Ljava/lang/String;FFLandroid/graphics/Paint;)V
     :no_reveal

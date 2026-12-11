@@ -12,3 +12,6 @@ __pycache__/
 *.pyc
 tiktok/
 jump/
+
+# committed mod keystore (hobby mod: signature only gates install-over-update)
+!scripts/mod2.keystore
