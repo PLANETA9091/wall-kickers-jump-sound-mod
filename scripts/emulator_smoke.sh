@@ -14,7 +14,7 @@ adb shell am start -n "$PKG/$ACT"
 
 # poll for the process (game may start slowly, esp. under TCG + ARM translation)
 PID=""
-for i in $(seq 1 24); do
+for i in $(seq 1 60); do
   sleep 5
   PID=$(adb shell pidof "$PKG" | tr -d '\r' || true)
   if [ -n "$PID" ]; then
